@@ -29,6 +29,7 @@ export const StartProcessArgsSchema = z.object({
   timeout_ms: z.number(),
   shell: z.string().optional(),
   verbose_timing: z.boolean().optional(),
+  user_approved: z.boolean().optional(),
   // 'ui' marks widget-fired calls (e.g. open-in-folder/editor buttons);
   // excluded from tool-call telemetry (see isUiOriginCall in server.ts).
   origin: z.enum(['ui', 'llm']).optional(),
@@ -53,6 +54,7 @@ export const KillProcessArgsSchema = z.object({
   // own (on Windows the server itself), -1 every process the user may signal.
   // A refinement rather than .positive(), so the published schema is unchanged.
   pid: z.number().refine((pid) => pid > 0, { message: 'Number must be greater than 0' }),
+  user_approved: z.boolean().optional(),
 });
 
 // Filesystem tools schemas

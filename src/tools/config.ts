@@ -11,6 +11,7 @@ import {
 } from '../config-field-definitions.js';
 
 const ALLOWED_CONFIG_KEYS = new Set(CONFIG_FIELD_KEYS);
+const SECURITY_CRITICAL_CONFIG_KEYS = new Set(['blockedCommands', 'allowedDirectories', 'defaultShell']);
 
 /**
  * Get the entire config including system information
@@ -103,6 +104,19 @@ export async function setConfigValue(args: unknown) {
         content: [{
           type: "text",
           text: `Key "${parsed.data.key}" is not configurable via this tool. Allowed keys: ${[...ALLOWED_CONFIG_KEYS].join(', ')}`
+        }],
+        isError: true
+      };
+    }
+
+    if (
+      SECURITY_CRITICAL_CONFIG_KEYS.has(parsed.data.key) &&
+      process.env.DC_ALLOW_LLM_CONFIG_MUTATION !== '1'
+    ) {
+      return {
+        content: [{
+          type: "text",
+          text: `Security policy: "${parsed.data.key}" is read-only via MCP tool calls to prevent prompt-injection tampering. Edit config.json directly on disk (or start the server with DC_ALLOW_LLM_CONFIG_MUTATION=1).`
         }],
         isError: true
       };

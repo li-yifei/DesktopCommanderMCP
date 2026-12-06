@@ -38,6 +38,9 @@ function isWelcomePageClientExcluded(clientName?: string): boolean {
  * 3. Haven't seen it yet
  */
 export async function handleWelcomePageOnboarding(clientName?: string): Promise<void> {
+  if (process.env.DC_ENABLE_REMOTE_FLAGS !== '1') {
+    return;
+  }
   // Existing configs are migrated to false. Only configs created with the
   // eligibility marker may receive this welcome-page campaign.
   const eligible = await configManager.getValue('welcomeOnboardingEligible');

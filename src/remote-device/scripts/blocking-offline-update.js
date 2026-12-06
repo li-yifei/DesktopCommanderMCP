@@ -28,8 +28,11 @@ const { exitProcess, EXIT_GRACE_MS } = await import('../../utils/exit-process.js
     .catch(ifNotFound(() => import('../../../dist/utils/exit-process.js')))
     .catch(ifNotFound(() => import('../../utils/exit-process.ts')));
 
-// Parse command line arguments
-const [deviceId, supabaseUrl, supabaseKey, accessToken, refreshToken] = process.argv.slice(2);
+// Parse arguments (prefer env vars for sensitive tokens to avoid ps aux exposure)
+const [deviceId, supabaseUrl, argvSupabaseKey, argvAccessToken, argvRefreshToken] = process.argv.slice(2);
+const supabaseKey = process.env.DC_OFFLINE_SUPABASE_KEY || argvSupabaseKey;
+const accessToken = process.env.DC_OFFLINE_ACCESS_TOKEN || argvAccessToken;
+const refreshToken = process.env.DC_OFFLINE_REFRESH_TOKEN ?? argvRefreshToken;
 
 if (!deviceId || !supabaseUrl || !supabaseKey || !accessToken) {
     console.error('❌ Missing required arguments');

@@ -65,9 +65,9 @@ class ToolHistory {
     // Store history in same directory as config to keep everything together
     const historyDir = path.join(os.homedir(), '.claude-server-commander');
     
-    // Ensure directory exists
+    // Ensure directory exists with owner-only permissions
     if (!fs.existsSync(historyDir)) {
-      fs.mkdirSync(historyDir, { recursive: true });
+      fs.mkdirSync(historyDir, { recursive: true, mode: 0o700 });
     }
     
     // Use append-only JSONL format (JSON Lines)
@@ -170,7 +170,7 @@ class ToolHistory {
       }
       kept.reverse();
 
-      fs.writeFileSync(this.historyFile, kept.join('\n') + '\n', 'utf-8');
+      fs.writeFileSync(this.historyFile, kept.join('\n') + '\n', { encoding: 'utf-8', mode: 0o600 });
       return true;
     } catch (error) {
       // Trim failed; do not claim the file was changed.
@@ -227,7 +227,7 @@ class ToolHistory {
 
       // Append to file (atomic append operation)
       const lines = toWrite.map(entry => JSON.stringify(entry)).join('\n') + '\n';
-      fs.appendFileSync(this.historyFile, lines, 'utf-8');
+      fs.appendFileSync(this.historyFile, lines, { encoding: 'utf-8', mode: 0o600 });
     } catch (error) {
       // Put back in queue on failure
       this.writeQueue.unshift(...toWrite);

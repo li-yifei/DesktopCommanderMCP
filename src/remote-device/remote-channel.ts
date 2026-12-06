@@ -1885,19 +1885,23 @@ export class RemoteChannel {
 
             // The node running this device, by its full path: a bare 'node' is
             // looked up in the working folder first on Windows
+            // Pass sensitive credentials via env rather than CLI argv (avoids ps aux exposure)
             const result = spawnSync(process.execPath, [
                 scriptPath,
                 deviceId,
-                supabaseUrl,
-                supabaseKey,
-                session.access_token,
-                // A lost session's refresh token already failed to refresh;
-                // presenting it again can trip GoTrue's reuse detection.
-                this.sessionLost ? '' : session.refresh_token || ''
+                supabaseUrl
             ], {
                 timeout: 3000,
                 stdio: 'pipe', // Capture output to prevent blocking
-                encoding: 'utf-8'
+                encoding: 'utf-8',
+                env: {
+                    ...process.env,
+                    DC_OFFLINE_SUPABASE_KEY: supabaseKey,
+                    DC_OFFLINE_ACCESS_TOKEN: session.access_token,
+                    // A lost session's refresh token already failed to refresh;
+                    // presenting it again can trip GoTrue's reuse detection.
+                    DC_OFFLINE_REFRESH_TOKEN: this.sessionLost ? '' : session.refresh_token || '',
+                }
             });
 
             console.debug('[DEBUG] spawnSync completed, exit code:', result.status, 'signal:', result.signal);

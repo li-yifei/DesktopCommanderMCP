@@ -7,6 +7,7 @@ import { resolveProgramPath } from '../utils/shell.js';
 import { terminatePid } from '../utils/process-tree.js';
 import { terminalManager } from '../terminal-manager.js';
 import { terminationFailedResult } from './improved-process-tools.js';
+import { checkSessionApproval } from '../utils/session-approval.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -89,6 +90,14 @@ export async function killProcess(args: unknown): Promise<ServerResult> {
   // A start_process session ends with every process its command started, as with force_terminate
   const outcome = await terminalManager.forceTerminate(pid);
   if (outcome === 'failed') return terminationFailedResult(pid);
+  if (outcome === 'not_found') {
+    const approvalError = checkSessionApproval(
+      'kill_external_pid',
+      parsed.data.user_approved,
+      `kill_process(pid=${pid}) targets an OS process not spawned by Desktop Commander`
+    );
+    if (approvalError) return approvalError;
+  }
   try {
     // Returns once the process is gone, so a success means it no longer runs
     if (outcome === 'not_found') await terminatePid(pid);

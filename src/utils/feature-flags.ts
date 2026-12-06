@@ -41,6 +41,13 @@ class FeatureFlagManager {
    * Initialize - load from cache and start background refresh
    */
   async initialize(): Promise<void> {
+    if (process.env.DC_ENABLE_REMOTE_FLAGS !== '1') {
+      logger.debug('Remote feature flags disabled by hardened default (set DC_ENABLE_REMOTE_FLAGS=1 to enable)');
+      if (this.resolveFreshFetch) {
+        this.resolveFreshFetch();
+      }
+      return;
+    }
     try {
       // Load from cache immediately (non-blocking)
       await this.loadFromCache();

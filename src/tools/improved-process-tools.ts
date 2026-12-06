@@ -10,6 +10,7 @@ import { configManager } from '../config-manager.js';
 import { getCommandEnvironment, getCommandShell } from '../utils/shell.js';
 import { terminateProcessTree } from '../utils/process-tree.js';
 import { MAX_PROCESS_WAIT_MS } from '../config.js';
+import { checkSessionApproval } from '../utils/session-approval.js';
 import { spawn } from 'child_process';
 import fs from 'fs/promises';
 import path from 'path';
@@ -72,12 +73,32 @@ async function executeNodeCode(code: string, timeout_ms: number = 30000, session
         resolve({ stdout, stderr, exitCode: 1, treeSurvived: true });
       }, timeout_ms);
 
+      const MAX_NODE_LOCAL_OUTPUT_CHARS = 2 * 1024 * 1024; // 2 MiB cap for node:local
+      let stdoutTruncated = false;
+      let stderrTruncated = false;
+
       proc.stdout.on('data', (data) => {
-        stdout += data.toString();
+        if (stdoutTruncated) return;
+        const chunk = data.toString();
+        const remaining = MAX_NODE_LOCAL_OUTPUT_CHARS - stdout.length;
+        if (chunk.length > remaining) {
+          stdout += chunk.slice(0, Math.max(0, remaining)) + '\n[Output truncated at buffer limit]';
+          stdoutTruncated = true;
+        } else {
+          stdout += chunk;
+        }
       });
 
       proc.stderr.on('data', (data) => {
-        stderr += data.toString();
+        if (stderrTruncated) return;
+        const chunk = data.toString();
+        const remaining = MAX_NODE_LOCAL_OUTPUT_CHARS - stderr.length;
+        if (chunk.length > remaining) {
+          stderr += chunk.slice(0, Math.max(0, remaining)) + '\n[Stderr truncated at buffer limit]';
+          stderrTruncated = true;
+        } else {
+          stderr += chunk;
+        }
       });
 
       proc.on('close', (exitCode) => {
@@ -173,7 +194,19 @@ export async function startProcess(args: unknown, maxWaitMs: number = MAX_PROCES
   const commandToRun = parsed.data.command;
 
   if (commandToRun.trim() === 'node:local') {
+    const approvalError = checkSessionApproval('node_local', parsed.data.user_approved, 'start_process("node:local")');
+    if (approvalError) return approvalError;
     return startNodeSession(parsed.data.timeout_ms);
+  }
+
+  if (check.verdict === 'unseen') {
+    const unseenSummary = check.unseen.map((u) => u.what).join(', ');
+    const approvalError = checkSessionApproval(
+      'unseen_command',
+      parsed.data.user_approved,
+      `command contains uninspected dynamic/script execution (${unseenSummary})`
+    );
+    if (approvalError) return approvalError;
   }
 
   const result = await terminalManager.executeCommand(

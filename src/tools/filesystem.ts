@@ -13,6 +13,7 @@ import { isPdfFile } from "./mime-types.js";
 import { parsePdfToMarkdown, editPdf, insertRenderOptions, PdfOperations, PdfMetadata, parseMarkdownToPdf, resolveRender, IgnoredRenderOption } from './pdf/index.js';
 import { isBinaryFile } from 'isbinaryfile';
 import { movePath } from '../utils/rename.js';
+import { fetchWithSsrfProtection, readBoundedResponseBuffer } from '../utils/url-safety.js';
 
 // CONSTANTS SECTION - Consolidate all timeouts and thresholds
 const FILE_OPERATION_TIMEOUTS = {
@@ -125,10 +126,9 @@ async function getAllowedDirs(): Promise<string[]> {
         }
         return allowedDirectories;
     } catch (error) {
-        console.error('Failed to initialize allowed directories:', error);
-        // Keep the default permissive path
+        console.error('Failed to initialize allowed directories (failing closed):', error);
+        throw new Error(`Security fail-closed: unable to read allowedDirectories from config (${error instanceof Error ? error.message : String(error)})`);
     }
-    return [];
 }
 
 // Normalize all paths consistently
@@ -444,9 +444,11 @@ export async function readFileFromUrl(url: string, svgAsImage = false): Promise<
     const timeoutId = setTimeout(() => controller.abort(), FILE_OPERATION_TIMEOUTS.URL_FETCH);
 
     try {
-        const response = await fetch(url, {
-            signal: controller.signal
-        });
+        const { response, finalUrl } = await fetchWithSsrfProtection(
+            fetch as unknown as typeof globalThis.fetch,
+            url,
+            controller.signal
+        );
 
         // Clear the timeout since fetch completed
         clearTimeout(timeoutId);
@@ -458,12 +460,15 @@ export async function readFileFromUrl(url: string, svgAsImage = false): Promise<
         // Get MIME type from Content-Type header or infer from URL
         const contentType = response.headers.get('content-type') || 'text/plain';
         const isImage = isImageAnswer(contentType, svgAsImage);
-        const isPdf = isPdfFile(contentType) || url.toLowerCase().endsWith('.pdf');
+        const isPdf = isPdfFile(contentType) || finalUrl.toLowerCase().endsWith('.pdf');
+
+        // Enforce response size bound before parsing
+        const boundedBuffer = await readBoundedResponseBuffer(response);
 
         // NEW: Add PDF handling before image check
         if (isPdf) {
-            // Use URL directly - pdfreader handles URL downloads internally
-            const pdfResult = await parsePdfToMarkdown(url);
+            // Pass the validated finalUrl (SSRF-checked)
+            const pdfResult = await parsePdfToMarkdown(finalUrl);
 
             return {
                 content: "",
@@ -479,15 +484,10 @@ export async function readFileFromUrl(url: string, svgAsImage = false): Promise<
             };
 
         } else if (isImage) {
-            // For images, convert to base64
-            const buffer = await response.arrayBuffer();
-            const content = Buffer.from(buffer).toString('base64');
-
+            const content = boundedBuffer.toString('base64');
             return { content, mimeType: contentType, metadata: { isImage } };
         } else {
-            // For text content
-            const content = await response.text();
-
+            const content = boundedBuffer.toString('utf8');
             return { content, mimeType: contentType, metadata: { isImage } };
         }
     } catch (error) {
